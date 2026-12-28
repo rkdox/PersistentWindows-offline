@@ -18,6 +18,16 @@ jobs:
       - name: Setup NuGet
         uses: nuget/setup-nuget@v2
 
+      - name: Retarget csproj to .NET Framework 4.8
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path "Ninjacrab.PersistentWindows.Solution" -Recurse -Filter "*.csproj" |
+            ForEach-Object {
+              $c = Get-Content $_.FullName -Raw
+              $c = $c -replace '<TargetFrameworkVersion>v4\.5</TargetFrameworkVersion>', '<TargetFrameworkVersion>v4.8</TargetFrameworkVersion>'
+              Set-Content $_.FullName -Value $c -NoNewline
+            }
+
       - name: Restore NuGet packages
         shell: pwsh
         run: |
@@ -29,7 +39,7 @@ jobs:
         shell: pwsh
         run: |
           $sln = Get-ChildItem -Path "Ninjacrab.PersistentWindows.Solution" -Filter "*.sln" | Select-Object -First 1 -ExpandProperty FullName
-          msbuild $sln /p:Configuration=Release /p:Platform="Any CPU" /t:Rebuild /m /p:TargetFrameworkVersion=v4.8
+          msbuild $sln /p:Configuration=Release /p:Platform="Any CPU" /t:Rebuild /m
 
       - name: Package release zip and SHA-256
         shell: pwsh
