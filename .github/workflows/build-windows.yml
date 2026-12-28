@@ -1,0 +1,55 @@
+name: Build PersistentWindows (Offline Hardened)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup NuGet
+        uses: nuget/setup-nuget@v2
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Restore NuGet packages
+        run: nuget restore Ninjacrab.PersistentWindows.Solution\Ninjacrab.PersistentWindows.Solution.sln
+
+      - name: Build Release
+        run: >
+          msbuild Ninjacrab.PersistentWindows.Solution\Ninjacrab.PersistentWindows.Solution.sln
+          /p:Configuration=Release
+          /p:Platform="Any CPU"
+          /t:Rebuild
+          /m
+
+      - name: Package release zip and SHA-256
+        shell: pwsh
+        run: |
+          $out = "dist\PersistentWindows-offline-patched"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $bin = "Ninjacrab.PersistentWindows.Solution\SystrayShell\bin\Release"
+          Copy-Item "$bin\PersistentWindows.exe" $out
+          Copy-Item "$bin\PersistentWindows.Common.dll" $out
+          Copy-Item "$bin\LiteDB.dll" $out
+          Copy-Item "$bin\*.config" $out -ErrorAction SilentlyContinue
+          Copy-Item "$bin\translations.json" $out -ErrorAction SilentlyContinue
+          Copy-Item "Ninjacrab.PersistentWindows.Solution\*.bat" $out
+          Copy-Item "Ninjacrab.PersistentWindows.Solution\*.ps1" $out
+          Compress-Archive -Path "$out\*" -DestinationPath "dist\PersistentWindows-offline-patched.zip" -Force
+          $hash = (Get-FileHash "dist\PersistentWindows-offline-patched.zip" -Algorithm SHA256).Hash.ToLower()
+          "$hash  PersistentWindows-offline-patched.zip" | Out-File -Encoding ascii "dist\SHA256SUMS.txt"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PersistentWindows-offline-patched
+          path: |
+            dist\PersistentWindows-offline-patched.zip
+            dist\SHA256SUMS.txt
