@@ -3,7 +3,7 @@ name: Build PersistentWindows (Offline Hardened)
 on:
   workflow_dispatch:
   push:
-    branches: [ main, master ]
+    branches: [main, master]
 
 jobs:
   build:
@@ -12,45 +12,46 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Setup NuGet
-        uses: nuget/setup-nuget@v2
-
       - name: Setup MSBuild
         uses: microsoft/setup-msbuild@v2
 
+      - name: Setup NuGet
+        uses: nuget/setup-nuget@v2
+
       - name: Restore NuGet packages
-        run: nuget restore Ninjacrab.PersistentWindows.Solution\Ninjacrab.PersistentWindows.Solution.sln
+        shell: pwsh
+        run: |
+          $sln = Get-ChildItem -Path "Ninjacrab.PersistentWindows.Solution" -Filter "*.sln" | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $sln) { throw "No .sln file found" }
+          nuget restore $sln
 
       - name: Build Release
-        run: >
-          msbuild Ninjacrab.PersistentWindows.Solution\PersistentWindows.sln /t:Rebuild /p:Configuration=Release /p:Platform="Any CPU" /p:TargetFrameworkVersion=v4.8
-
-          /p:Configuration=Release
-          /p:Platform="Any CPU"
-          /t:Rebuild
-          /m
+        shell: pwsh
+        run: |
+          $sln = Get-ChildItem -Path "Ninjacrab.PersistentWindows.Solution" -Filter "*.sln" | Select-Object -First 1 -ExpandProperty FullName
+          msbuild $sln /p:Configuration=Release /p:Platform="Any CPU" /t:Rebuild /m /p:TargetFrameworkVersion=v4.8
 
       - name: Package release zip and SHA-256
         shell: pwsh
         run: |
-          $out = "dist\PersistentWindows-offline-patched"
-          New-Item -ItemType Directory -Force -Path $out | Out-Null
-          $bin = "Ninjacrab.PersistentWindows.Solution\SystrayShell\bin\Release"
-          Copy-Item "$bin\PersistentWindows.exe" $out
-          Copy-Item "$bin\PersistentWindows.Common.dll" $out
-          Copy-Item "$bin\LiteDB.dll" $out
-          Copy-Item "$bin\*.config" $out -ErrorAction SilentlyContinue
-          Copy-Item "$bin\translations.json" $out -ErrorAction SilentlyContinue
-          Copy-Item "Ninjacrab.PersistentWindows.Solution\*.bat" $out
-          Copy-Item "Ninjacrab.PersistentWindows.Solution\*.ps1" $out
-          Compress-Archive -Path "$out\*" -DestinationPath "dist\PersistentWindows-offline-patched.zip" -Force
+          $outDir = "dist\PersistentWindows"
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+          $binDir = Get-ChildItem -Path "Ninjacrab.PersistentWindows.Solution" -Recurse -Filter "PersistentWindows.exe" |
+            Where-Object { $_.FullName -match "\\bin\\Release\\" } |
+            Select-Object -First 1 -ExpandProperty DirectoryName
+          if (-not $binDir) { throw "PersistentWindows.exe not found in Release output" }
+          Copy-Item "$binDir\*" -Destination $outDir -Recurse -Force -Exclude "*.pdb","*.xml"
+          Get-ChildItem -Path "Ninjacrab.PersistentWindows.Solution" -File |
+            Where-Object { $_.Extension -in ".bat",".ps1",".json" } |
+            ForEach-Object { Copy-Item $_.FullName -Destination $outDir -Force }
+          Compress-Archive -Path "$outDir\*" -DestinationPath "dist\PersistentWindows-offline-patched.zip" -Force
           $hash = (Get-FileHash "dist\PersistentWindows-offline-patched.zip" -Algorithm SHA256).Hash.ToLower()
-          "$hash  PersistentWindows-offline-patched.zip" | Out-File -Encoding ascii "dist\SHA256SUMS.txt"
+          "$hash  PersistentWindows-offline-patched.zip" | Out-File -FilePath "dist\SHA256SUMS.txt" -Encoding ascii
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
           name: PersistentWindows-offline-patched
           path: |
-            dist\PersistentWindows-offline-patched.zip
-            dist\SHA256SUMS.txt
+            dist/PersistentWindows-offline-patched.zip
+            dist/SHA256SUMS.txt
