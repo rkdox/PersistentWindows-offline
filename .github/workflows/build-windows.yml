@@ -23,7 +23,8 @@ jobs:
 
       - name: Build Release
         run: >
-          msbuild Ninjacrab.PersistentWindows.Solution\Ninjacrab.PersistentWindows.Solution.sln
+          msbuild Ninjacrab.PersistentWindows.Solution\PersistentWindows.sln /t:Rebuild /p:Configuration=Release /p:Platform="Any CPU" /p:TargetFrameworkVersion=v4.8
+
           /p:Configuration=Release
           /p:Platform="Any CPU"
           /t:Rebuild
